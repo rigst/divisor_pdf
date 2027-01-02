@@ -103,6 +103,21 @@ LOGGING = {
 # Monitoramento de erros (Sentry) — ativo só quando SENTRY_DSN está definido.
 # ==============================================================================
 
+# O que o Sentry pode recolher junto do erro. O padrão do SDK 3 manda corpo de
+# formulário (senha inclusive), cookies e IP; aqui fica só o erro e o código.
+# As variáveis locais saem porque levam CPF, link com token e afins sem filtro.
+SENTRY_COLETA = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {"request": {"mode": "off"}},
+    "http_bodies": [],
+    "url_query_params": {"mode": "off"},
+    "database_query_data": False,
+    "queues": False,
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "stack_frame_variables": False,
+}
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 if SENTRY_DSN:
     try:
@@ -117,10 +132,13 @@ if SENTRY_DSN:
             environment=os.getenv("SENTRY_ENVIRONMENT", "production"),
             release=os.getenv("SENTRY_RELEASE") or None,
             traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.0")),
-            send_default_pii=False,
+            data_collection=SENTRY_COLETA,
             ignore_errors=[DisallowedHost],
         )
     except Exception:
         # Pacote ausente ou integração indisponível (ex.: Celery não instalado):
         # seguimos sem monitoramento, sem quebrar o app.
-        pass
+        # O aviso vai para o journal: falha muda aqui é ficar sem alarme.
+        import logging
+
+        logging.getLogger(__name__).warning("Sentry não iniciou", exc_info=True)
